@@ -1308,7 +1308,13 @@
     function openIcon(i) {
       if (i.dataset.href && /\.jar$/.test(i.dataset.href)) {
         // a file, not a page: download it in place (a new tab gets blocked or closes with nothing saved)
-        const a = document.createElement('a'); a.href = i.dataset.href + '?v=' + Date.now(); a.download = i.dataset.href; document.body.appendChild(a); a.click(); a.remove(); return;
+        const name = i.dataset.href, v = '?v=' + Date.now(), label = i.querySelector('span:last-child');
+        if (i.dataset.busy) return; i.dataset.busy = '1'; label.textContent = 'downloading...';
+        Promise.all([1, 2].map(n => fetch(name + '.part' + n + v).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })))
+          .then(parts => { const u = URL.createObjectURL(new Blob(parts, { type: 'application/java-archive' })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); label.textContent = name; })
+          .catch(() => { label.textContent = 'download failed'; setTimeout(() => { label.textContent = name; }, 4000); })
+          .finally(() => { delete i.dataset.busy; });
+        return;
       }
       if (i.dataset.href) { window.open(i.dataset.href, '_blank', 'noopener'); return; }
       const id = i.dataset.open;
