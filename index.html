@@ -1306,6 +1306,10 @@
 
     // ---------- Desktop icons ----------
     function openIcon(i) {
+      if (i.dataset.href && /\.jar$/.test(i.dataset.href)) {
+        // a file, not a page: download it in place (a new tab gets blocked or closes with nothing saved)
+        const a = document.createElement('a'); a.href = i.dataset.href + '?v=' + Date.now(); a.download = i.dataset.href; document.body.appendChild(a); a.click(); a.remove(); return;
+      }
       if (i.dataset.href) { window.open(i.dataset.href, '_blank', 'noopener'); return; }
       const id = i.dataset.open;
       const w = document.getElementById(id) || (EXPLORERS[id] && getExplorer(id));
