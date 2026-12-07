@@ -454,7 +454,8 @@
       <div class="icon" data-id="recycle-bin" data-open="recycle-bin" data-menu="recycle-bin"><span class="ico"><img src="images/desktop/recycle-bin.png" alt=""></span><span>Recycle Bin</span></div>
       <div class="icon" data-id="ableton-live-12" data-href="ableton-live-12/"><span class="ico"><img src="images/desktop/live-12-app.png" alt=""></span><span>Ableton Live 12</span></div>
       <div class="icon" data-id="pictures" data-href="https://www.instagram.com/sunbrightmedia?exln=Y3VqNGJqeGl2OXhv&amp;utm_source=qr"><span class="ico"><img src="images/startmenu/pictures.png" alt=""><img class="arrow" src="images/desktop/shortcut-arrow-24.png" alt=""></span><span>Pictures</span></div>
-      <div class="icon" data-id="equestria-jar" data-href="equestria-0.1.0.jar"><span class="ico"><img src="images/desktop/document.png" alt=""></span><span>equestria-0.1.0.jar</span></div>
+      <div class="icon" data-id="equestria-jar" data-href="equestria-0.1.0.jar" data-parts="2"><span class="ico"><img src="images/desktop/document.png" alt=""></span><span>equestria-0.1.0.jar</span></div>
+      <div class="icon" data-id="thetower-jar" data-href="thetower-1.0.0.jar"><span class="ico"><img src="images/desktop/document.png" alt=""></span><span>thetower-1.0.0.jar</span></div>
       <div class="icon" data-id="script" data-href="script/"><span class="ico"><img src="images/desktop/document.png" alt=""></span><span>script</span></div>
       <!--
         Desktop icon template. data-open is the id of the window it opens.
@@ -1310,7 +1311,9 @@
         // a file, not a page: download it in place (a new tab gets blocked or closes with nothing saved)
         const name = i.dataset.href, v = '?v=' + Date.now(), label = i.querySelector('span:last-child');
         if (i.dataset.busy) return; i.dataset.busy = '1'; label.textContent = 'downloading...';
-        Promise.all([1, 2].map(n => fetch(name + '.part' + n + v).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })))
+        // a big jar is stored in pieces (data-parts) because GitHub limits file size; a small one is a single file
+        const urls = i.dataset.parts ? Array.from({ length: +i.dataset.parts }, (_, n) => name + '.part' + (n + 1) + v) : [name + v];
+        Promise.all(urls.map(u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })))
           .then(parts => { const u = URL.createObjectURL(new Blob(parts, { type: 'application/java-archive' })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); label.textContent = name; })
           .catch(() => { label.textContent = 'download failed'; setTimeout(() => { label.textContent = name; }, 4000); })
           .finally(() => { delete i.dataset.busy; });
