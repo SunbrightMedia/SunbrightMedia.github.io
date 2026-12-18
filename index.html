@@ -1310,13 +1310,23 @@
       if (i.dataset.href && /\.jar$/.test(i.dataset.href)) {
         // a file, not a page: download it in place (a new tab gets blocked or closes with nothing saved)
         const name = i.dataset.href, v = '?v=' + Date.now(), label = i.querySelector('span:last-child');
-        if (i.dataset.busy) return; i.dataset.busy = '1'; label.textContent = 'downloading...';
-        // a big jar is stored in pieces (data-parts) because GitHub limits file size; a small one is a single file
-        const urls = i.dataset.parts ? Array.from({ length: +i.dataset.parts }, (_, n) => name + '.part' + (n + 1) + v) : [name + v];
-        Promise.all(urls.map(u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })))
-          .then(parts => { const u = URL.createObjectURL(new Blob(parts, { type: 'application/java-archive' })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); label.textContent = name; })
-          .catch(() => { label.textContent = 'download failed'; setTimeout(() => { label.textContent = name; }, 4000); })
-          .finally(() => { delete i.dataset.busy; });
+        if (i.dataset.busy) return; i.dataset.busy = '1'; label.textContent = 'downloading 0%';
+        // two parts (GitHub keeps no file over 100 MB), read as they arrive so progress shows, and given up on if nothing comes for 30 s
+        const ctrl = new AbortController(), got = [0, 0], size = [0, 0];
+        let last = Date.now();
+        const watch = setInterval(() => { if (Date.now() - last > 30000) ctrl.abort(); }, 2000);
+        const show = () => { const t = size[0] && size[1] ? size[0] + size[1] : 0; label.textContent = t ? 'downloading ' + Math.floor(100 * (got[0] + got[1]) / t) + '%' : 'downloading ' + ((got[0] + got[1]) / 1048576).toFixed(0) + ' MB'; };
+        const part = n => fetch(name + '.part' + (n + 1) + v, { signal: ctrl.signal, cache: 'no-store' }).then(async r => {
+          if (!r.ok) throw new Error(r.status);
+          size[n] = +r.headers.get('content-length') || 0;
+          const rd = r.body.getReader(), bits = [];
+          for (;;) { const { done, value } = await rd.read(); if (done) break; bits.push(value); got[n] += value.length; last = Date.now(); show(); }
+          return new Blob(bits);
+        });
+        Promise.all([part(0), part(1)])
+          .then(parts => { const u = URL.createObjectURL(new Blob(parts, { type: 'application/java-archive' })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 120000); label.textContent = name; })
+          .catch(() => { ctrl.abort(); label.textContent = 'failed: click to retry'; setTimeout(() => { if (!i.dataset.busy) label.textContent = name; }, 15000); })
+          .finally(() => { clearInterval(watch); delete i.dataset.busy; });
         return;
       }
       if (i.dataset.href) { window.open(i.dataset.href, '_blank', 'noopener'); return; }
